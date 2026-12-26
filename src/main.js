@@ -13,6 +13,10 @@ const icons = {
   effects: '<svg viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/><path d="m19 17 .7 2.3L22 20l-2.3.7L19 23l-.7-2.3L16 20l2.3-.7L19 17Z"/></svg>',
   filter: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z"/></svg>',
   adjust: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>',
+  background: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 17 5-5 4 4 3-3 6 6"/><circle cx="17" cy="8" r="2"/></svg>',
+  templates: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
+  transitions: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="7" height="14" rx="1"/><rect x="14" y="5" width="7" height="14" rx="1"/><path d="m10 12 4-4v8Z"/></svg>',
+  keyframes: '<svg viewBox="0 0 24 24"><path d="M4 18 9 9l5 5 6-10"/><circle cx="9" cy="9" r="2"/><circle cx="14" cy="14" r="2"/></svg>',
   export: '<svg viewBox="0 0 24 24"><path d="M12 3v13m0 0-5-5m5 5 5-5M5 21h14"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
@@ -31,8 +35,8 @@ document.querySelector('#app').innerHTML = `
       <div class="project-name" contenteditable="plaintext-only" spellcheck="false">Untitled project</div>
       <div class="top-actions">
         <span class="save-status">Saved</span>
-        <button class="icon-btn" title="Undo">${icons.undo}</button>
-        <button class="icon-btn muted" title="Redo">${icons.redo}</button>
+        <button class="icon-btn" id="undoButton" title="Undo">${icons.undo}</button>
+        <button class="icon-btn" id="redoButton" title="Redo">${icons.redo}</button>
         <button class="avatar" title="Account">G</button>
         <button class="export-btn">${icons.export}<span>Export</span></button>
       </div>
@@ -48,13 +52,17 @@ document.querySelector('#app').innerHTML = `
         ${toolButton('effects','Effects')}
         ${toolButton('filter','Filters')}
         ${toolButton('adjust','Adjust')}
+        ${toolButton('background','Background')}
+        ${toolButton('templates','Templates')}
+        ${toolButton('transitions','Transitions')}
+        ${toolButton('keyframes','Keyframes')}
       </aside>
 
       <aside class="panel" id="toolPanel">
         <div class="panel-heading"><h2 id="panelTitle">Media</h2><button class="close-panel">×</button></div>
         <button class="upload-button" id="uploadButton">${icons.upload}<span>Upload</span></button>
         <input type="file" id="fileInput" accept="video/*,audio/*,image/*" multiple hidden />
-        <div class="media-tabs"><button class="active">All</button><button>Video</button><button>Photo</button><button>Audio</button></div>
+        <div class="media-tabs"><button class="active">All</button><button>Video</button><button>Photo</button><button>Audio</button><button>Stock</button></div>
         <div class="media-grid" id="mediaGrid">
           <div class="empty-media">
             <div class="empty-icon">${icons.media}</div>
@@ -66,7 +74,7 @@ document.querySelector('#app').innerHTML = `
 
       <section class="canvas-area">
         <div class="canvas-toolbar">
-          <button class="ratio-btn">16:9 <span>⌄</span></button>
+          <button class="ratio-btn" id="ratioButton">16:9 <span>⌄</span></button>
         </div>
         <div class="preview-wrap" id="previewWrap">
           <div class="preview-placeholder" id="previewPlaceholder">
@@ -107,6 +115,31 @@ document.querySelector('#app').innerHTML = `
   </div>
 
   <div class="toast" id="toast"></div>
+  <dialog class="export-dialog" id="exportDialog">
+    <div class="dialog-heading"><h3>Export video</h3><button id="closeExport">×</button></div>
+    <label>Resolution
+      <select id="exportQuality">
+        <option value="720">720p HD</option>
+        <option value="1080" selected>1080p Full HD</option>
+        <option value="1440">2K QHD</option>
+        <option value="2160">4K UHD</option>
+        <option value="4320">8K UHD</option>
+      </select>
+    </label>
+    <label>Format
+      <select id="exportFormat">
+        <option value="mp4">MP4</option>
+        <option value="webm">WebM</option>
+      </select>
+    </label>
+    <label>Frame rate
+      <select id="exportFps">
+        <option value="30">30 FPS</option>
+        <option value="60" selected>60 FPS</option>
+      </select>
+    </label>
+    <button class="dialog-export" id="startExport">Export video</button>
+  </dialog>
 `;
 
 function toolButton(icon, label, active=false) {
@@ -121,6 +154,7 @@ const mediaGrid = document.querySelector('#mediaGrid');
 const previewVideo = document.querySelector('#previewVideo');
 const previewImage = document.querySelector('#previewImage');
 const previewPlaceholder = document.querySelector('#previewPlaceholder');
+const previewWrap = document.querySelector('#previewWrap');
 const playButton = document.querySelector('#playButton');
 const currentTime = document.querySelector('#currentTime');
 const durationTime = document.querySelector('#durationTime');
@@ -132,6 +166,42 @@ const toast = document.querySelector('#toast');
 let clips = [];
 let activeClipId = null;
 let isPlaying = false;
+let undoStack = [];
+let redoStack = [];
+const projectKey = 'capcat-project-v1';
+
+function saveProject() {
+  const state = {
+    name: document.querySelector('.project-name').textContent,
+    activeClipId,
+    clips: clips.map(({ id, name, kind, duration }) => ({ id, name, kind, duration })),
+  };
+  localStorage.setItem(projectKey, JSON.stringify(state));
+  document.querySelector('.save-status').textContent = 'Saved';
+}
+
+function pushHistory() {
+  undoStack.push(document.querySelector('#timeline').innerHTML);
+  if (undoStack.length > 30) undoStack.shift();
+  redoStack = [];
+  saveProject();
+}
+
+document.querySelector('#undoButton').addEventListener('click', () => {
+  if (!undoStack.length) return showToast('Nothing to undo');
+  redoStack.push(document.querySelector('#timeline').innerHTML);
+  document.querySelector('#timeline').innerHTML = undoStack.pop();
+  rebindTimelineClips();
+  showToast('Undone');
+});
+
+document.querySelector('#redoButton').addEventListener('click', () => {
+  if (!redoStack.length) return showToast('Nothing to redo');
+  undoStack.push(document.querySelector('#timeline').innerHTML);
+  document.querySelector('#timeline').innerHTML = redoStack.pop();
+  rebindTimelineClips();
+  showToast('Redone');
+});
 
 uploadButton.addEventListener('click', () => fileInput.click());
 
@@ -210,6 +280,15 @@ function selectClip(id) {
   document.querySelectorAll('.media-card').forEach(c => c.classList.toggle('selected', c.dataset.id === id));
 }
 
+function rebindTimelineClips() {
+  document.querySelectorAll('.timeline-clip').forEach(element => {
+    element.addEventListener('click', () => selectClip(element.dataset.id));
+  });
+  document.querySelectorAll('.timeline').forEach(timeline => {
+    timeline.style.setProperty('--timeline-scale', document.querySelector('#zoomRange').value / 100);
+  });
+}
+
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '00:00';
   const m = Math.floor(seconds / 60);
@@ -251,17 +330,33 @@ previewVideo.addEventListener('ended', () => { playButton.innerHTML = icons.play
 
 document.querySelector('#splitButton').addEventListener('click', () => {
   if (!activeClipId) return showToast('Select a clip first');
+  const source = document.querySelector(`.timeline-clip[data-id="${activeClipId}"]`);
+  if (!source) return;
+  pushHistory();
+  const right = source.cloneNode(true);
+  right.dataset.id = `${activeClipId}-split-${Date.now()}`;
+  right.classList.remove('selected');
+  source.parentElement.insertBefore(right, source.nextSibling);
+  right.addEventListener('click', () => selectClip(right.dataset.id));
   showToast('Clip split at playhead');
 });
 document.querySelector('#copyButton').addEventListener('click', () => {
   if (!activeClipId) return showToast('Select a clip first');
   const source = document.querySelector(`.timeline-clip[data-id="${activeClipId}"]`);
-  if (source) source.parentElement.appendChild(source.cloneNode(true));
+  if (source) {
+    pushHistory();
+    const clone = source.cloneNode(true);
+    clone.dataset.id = `${activeClipId}-copy-${Date.now()}`;
+    clone.classList.remove('selected');
+    clone.addEventListener('click', () => selectClip(clone.dataset.id));
+    source.parentElement.insertBefore(clone, source.nextSibling);
+  }
   showToast('Clip duplicated');
 });
 document.querySelector('#deleteButton').addEventListener('click', () => {
   if (!activeClipId) return showToast('Select a clip first');
   const clipEl = document.querySelector(`.timeline-clip[data-id="${activeClipId}"]`);
+  pushHistory();
   clipEl?.remove();
   clips = clips.filter(c => c.id !== activeClipId);
   previewVideo.pause();
@@ -298,6 +393,17 @@ function renderToolPanel(tool) {
           <button data-preset="outline">Outline</button>
           <button data-preset="caption">Caption</button>
         </div>
+      </div>
+      <div class="text-controls">
+        <label>Font size <input id="fontSizeRange" type="range" min="12" max="72" value="38"></label>
+        <label>Font color <input id="textColor" type="color" value="#ffffff"></label>
+        <label>Alignment
+          <select id="textAlign">
+            <option value="center">Center</option>
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
       </div>`;
   } else if (tool === 'stickers') {
     content.innerHTML = `<div class="style-section"><label>Stickers</label><div class="sticker-grid">
@@ -313,6 +419,48 @@ function renderToolPanel(tool) {
   } else if (tool === 'adjust') {
     content.innerHTML = `<div class="adjust-list">
       ${['Brightness','Contrast','Saturation','Warmth','Blur'].map(name => `<label>${name}<input type="range" min="-100" max="100" value="0" data-adjust="${name.toLowerCase()}"></label>`).join('')}
+    </div>`;
+  } else if (tool === 'background') {
+    content.innerHTML = `<div class="style-section"><label>Background</label>
+      <div class="background-grid">
+        <button class="background-card" data-bg="none"><span class="bg-sample bg-none"></span>Original</button>
+        <button class="background-card" data-bg="blur"><span class="bg-sample bg-blur"></span>Blur</button>
+        <button class="background-card" data-bg="gradient1"><span class="bg-sample bg-gradient1"></span>Aurora</button>
+        <button class="background-card" data-bg="gradient2"><span class="bg-sample bg-gradient2"></span>Sunset</button>
+        <button class="background-card" data-bg="gradient3"><span class="bg-sample bg-gradient3"></span>Ocean</button>
+        <button class="background-card" data-bg="chroma"><span class="bg-sample bg-chroma"></span>Chroma</button>
+      </div>
+      <label class="bg-color-label">Custom color <input type="color" id="backgroundColor" value="#19314d"></label>
+      <div class="chroma-controls">
+        <label>Chroma color <input type="color" id="chromaColor" value="#00ff00"></label>
+        <label>Sensitivity <input id="chromaSensitivity" type="range" min="10" max="140" value="55"></label>
+      </div>
+    </div>`;
+  } else if (tool === 'templates') {
+    content.innerHTML = `<div class="style-section"><label>Video templates</label>
+      <div class="template-grid">
+        ${['Reels','Shorts','Cinematic','Tech','Travel','Minimal','Podcast','Birthday'].map((name,i) =>
+          `<button class="template-card" data-template="${i}"><span class="template-preview t${i}"><b>${name}</b></span><span>${name}</span></button>`
+        ).join('')}
+      </div>
+    </div>`;
+  } else if (tool === 'transitions') {
+    content.innerHTML = `<div class="style-section"><label>Transitions</label>
+      <div class="transition-grid">
+        ${['None','Fade','Zoom','Blur','Slide','Flip','Pan','Glitch'].map((name,i) =>
+          `<button class="transition-card" data-transition="${i}"><span class="transition-preview tr${i}">${name[0]}</span><span>${name}</span></button>`
+        ).join('')}
+      </div>
+    </div>`;
+  } else if (tool === 'keyframes') {
+    content.innerHTML = `<div class="keyframe-panel">
+      <button class="add-text-btn" id="addKeyframe">◆ Add keyframe</button>
+      <div class="keyframe-list" id="keyframeList"><p>No keyframes yet</p></div>
+      <div class="style-section"><label>Animation</label>
+        <button class="animation-btn" data-animation="zoom">Zoom in</button>
+        <button class="animation-btn" data-animation="pan">Pan left</button>
+        <button class="animation-btn" data-animation="rotate">Rotate</button>
+      </div>
     </div>`;
   } else if (tool === 'music') {
     content.innerHTML = `<button class="add-text-btn" id="panelUploadAudio">+ Upload audio</button>
@@ -373,6 +521,63 @@ function renderToolPanel(tool) {
   content.querySelector('#volumeRange')?.addEventListener('input', event => {
     previewVideo.volume = Number(event.target.value) / 100;
   });
+  content.querySelectorAll('.background-card').forEach(button => {
+    button.addEventListener('click', () => {
+      const type = button.dataset.bg;
+      previewWrap.dataset.background = type;
+      previewWrap.className = 'preview-wrap';
+      previewWrap.classList.toggle(`background-${type}`, type !== 'none');
+      previewVideo.style.objectFit = type === 'blur' ? 'cover' : 'contain';
+      previewImage.style.objectFit = type === 'blur' ? 'cover' : 'contain';
+      showToast(button.textContent.trim() + ' background applied');
+    });
+  });
+  content.querySelector('#backgroundColor')?.addEventListener('input', event => {
+    previewWrap.style.setProperty('--custom-background', event.target.value);
+    previewWrap.classList.add('background-custom');
+  });
+  content.querySelector('#chromaSensitivity')?.addEventListener('input', event => {
+    previewWrap.dataset.chromaSensitivity = event.target.value;
+  });
+  content.querySelector('#chromaColor')?.addEventListener('input', event => {
+    previewWrap.dataset.chromaColor = event.target.value;
+  });
+  content.querySelectorAll('.template-card').forEach(button => {
+    button.addEventListener('click', () => {
+      const index = Number(button.dataset.template);
+      const ratios = ['9:16','9:16','16:9','16:9','9:16','1:1','16:9','9:16'];
+      document.querySelector('#ratioButton').innerHTML = `${ratios[index]} <span>⌄</span>`;
+      const preview = document.querySelector('#previewWrap');
+      preview.style.aspectRatio = ratios[index].replace(':',' / ');
+      preview.style.width = ratios[index] === '16:9' ? '72%' : ratios[index] === '1:1' ? '48%' : '46%';
+      showToast(`${button.textContent.trim()} template applied`);
+    });
+  });
+  content.querySelectorAll('.transition-card').forEach(button => {
+    button.addEventListener('click', () => {
+      previewWrap.dataset.transition = button.dataset.transition;
+      previewWrap.classList.add('transition-preview-active');
+      setTimeout(() => previewWrap.classList.remove('transition-preview-active'), 700);
+      showToast(`${button.textContent.trim()} transition applied`);
+    });
+  });
+  content.querySelector('#addKeyframe')?.addEventListener('click', () => {
+    const list = content.querySelector('#keyframeList');
+    if (list.querySelector('p')) list.innerHTML = '';
+    const keyframe = document.createElement('button');
+    keyframe.className = 'keyframe-item';
+    keyframe.textContent = `◆ ${currentTime.textContent}`;
+    list.appendChild(keyframe);
+    showToast('Keyframe added');
+  });
+  content.querySelectorAll('.animation-btn').forEach(button => {
+    button.addEventListener('click', () => {
+      previewWrap.dataset.animation = button.dataset.animation;
+      previewWrap.classList.remove('animation-zoom','animation-pan','animation-rotate');
+      previewWrap.classList.add(`animation-${button.dataset.animation}`);
+      showToast(`${button.textContent.trim()} animation applied`);
+    });
+  });
 }
 
 document.querySelector('.text-overlay').addEventListener('dblclick', () => {
@@ -385,10 +590,24 @@ document.querySelectorAll('.media-tabs button').forEach(tab => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.media-tabs button').forEach(b => b.classList.remove('active'));
     tab.classList.add('active');
+    if (tab.textContent === 'Stock') {
+      const grid = document.querySelector('#mediaGrid');
+      grid.innerHTML = ['Ocean','City','Forest','Space','Sports','Food'].map((name, i) =>
+        `<button class="stock-card" data-stock="${i}"><span class="stock-preview s${i}"></span><span>${name}</span></button>`
+      ).join('');
+      grid.querySelectorAll('.stock-card').forEach(stock => stock.addEventListener('click', () => showToast(`${stock.textContent.trim()} stock background selected`)));
+    }
   });
 });
 
 document.querySelector('.export-btn').addEventListener('click', () => {
+  const dialog = document.querySelector('#exportDialog');
+  if (dialog?.showModal) dialog.showModal();
+  else exportProject();
+});
+document.querySelector('#closeExport')?.addEventListener('click', () => document.querySelector('#exportDialog').close());
+document.querySelector('#startExport')?.addEventListener('click', () => {
+  document.querySelector('#exportDialog').close();
   exportProject();
 });
 
@@ -399,35 +618,115 @@ async function exportProject() {
     return;
   }
 
-  showToast('Preparing 1080p export');
+  const quality = Number(document.querySelector('#exportQuality')?.value || 1080);
+  const fps = Number(document.querySelector('#exportFps')?.value || 60);
+  const format = document.querySelector('#exportFormat')?.value || 'mp4';
+  showToast(`Preparing ${quality === 4320 ? '8K' : quality >= 2160 ? '4K' : quality + 'p'} export`);
   if (clip.kind === 'video' && 'MediaRecorder' in window) {
     try {
       previewVideo.pause();
       previewVideo.currentTime = 0;
-      await previewVideo.play();
-      const stream = previewVideo.captureStream?.() || previewVideo.mozCaptureStream?.();
-      if (!stream) throw new Error('Stream capture unavailable');
-      const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+      const height = quality;
+      const width = Math.round(height * 16 / 9);
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      const stream = canvas.captureStream(fps);
+      const mimeCandidates = format === 'mp4'
+        ? ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9']
+        : ['video/webm;codecs=vp9', 'video/webm'];
+      const mimeType = mimeCandidates.find(type => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) throw new Error('No supported recorder format');
+      const recorder = new MediaRecorder(stream, { mimeType });
       const chunks = [];
       recorder.ondataavailable = event => event.data.size && chunks.push(event.data);
       recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: 'video/webm' });
-        downloadBlob(blob, 'CapCat-export.webm');
+        const extension = mimeType.includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(chunks, { type: mimeType });
+        downloadBlob(blob, `CapCat-${quality === 4320 ? '8K' : quality + 'p'}-${fps}fps.${extension}`);
         showToast('Export downloaded');
       };
-      previewVideo.onended = () => recorder.stop();
       recorder.start();
+
+      await previewVideo.play();
+      const drawFrame = () => {
+        drawExportFrame(ctx, canvas, previewVideo);
+        if (!previewVideo.paused && !previewVideo.ended) requestAnimationFrame(drawFrame);
+        else if (recorder.state === 'recording') recorder.stop();
+      };
+      drawFrame();
       setTimeout(() => {
         if (recorder.state === 'recording') recorder.stop();
-      }, Math.min((previewVideo.duration || 15) * 1000 + 500, 30000));
+      }, Math.min((previewVideo.duration || 15) * 1000 + 500, 60000));
       return;
     } catch (error) {
-      // Fall through to a simple media download when browser capture is unavailable.
+      showToast('Canvas export unavailable; downloading original');
     }
   }
 
   downloadBlob(await fetch(clip.url).then(r => r.blob()), `CapCat-${clip.file.name}`);
   showToast('Media downloaded');
+}
+
+function drawExportFrame(ctx, canvas, video) {
+  const { width, height } = canvas;
+  const background = previewWrap.dataset.background;
+  ctx.fillStyle = '#101216';
+  ctx.fillRect(0, 0, width, height);
+
+  if (background === 'gradient1') {
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, '#091f40');
+    gradient.addColorStop(.5, '#6d37a7');
+    gradient.addColorStop(1, '#f59c74');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+  } else if (background === 'gradient2') {
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, '#ff9a44');
+    gradient.addColorStop(.55, '#fc6076');
+    gradient.addColorStop(1, '#3b2a74');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+  } else if (background === 'gradient3') {
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, '#00c9ff');
+    gradient.addColorStop(1, '#004d7a');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+  } else if (background === 'custom') {
+    ctx.fillStyle = previewWrap.style.getPropertyValue('--custom-background') || '#19314d';
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  const scale = Math.min(width / video.videoWidth, height / video.videoHeight);
+  let drawWidth = video.videoWidth * scale;
+  let drawHeight = video.videoHeight * scale;
+  let dx = (width - drawWidth) / 2;
+  let dy = (height - drawHeight) / 2;
+  if (background === 'blur') {
+    ctx.save();
+    ctx.filter = 'blur(18px) brightness(.72)';
+    ctx.drawImage(video, 0, 0, width, height);
+    ctx.restore();
+  }
+  ctx.drawImage(video, dx, dy, drawWidth, drawHeight);
+
+  const overlay = document.querySelector('#textOverlay');
+  if (overlay.textContent.trim()) {
+    ctx.save();
+    ctx.textAlign = overlay.style.textAlign || 'center';
+    ctx.font = `800 ${Math.round(height * 0.055)}px Arial`;
+    ctx.fillStyle = overlay.style.color || '#ffffff';
+    ctx.strokeStyle = 'rgba(0,0,0,.55)';
+    ctx.lineWidth = Math.max(2, height * 0.006);
+    const x = ctx.textAlign === 'left' ? width * .08 : ctx.textAlign === 'right' ? width * .92 : width / 2;
+    const y = height * .82;
+    ctx.strokeText(overlay.textContent, x, y);
+    ctx.fillText(overlay.textContent, x, y);
+    ctx.restore();
+  }
 }
 
 function downloadBlob(blob, filename) {
@@ -443,6 +742,29 @@ function downloadBlob(blob, filename) {
 document.querySelector('#zoomRange').addEventListener('input', (event) => {
   const scale = event.target.value / 100;
   document.querySelector('#timeline').style.setProperty('--timeline-scale', scale);
+});
+
+document.querySelector('#timeline').addEventListener('pointerdown', event => {
+  const rect = document.querySelector('#timeline').getBoundingRect?.() || event.currentTarget.getBoundingClientRect();
+  const usable = rect.width - 94;
+  const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left - 52) / usable));
+  document.querySelector('#playhead').style.left = `${10 + ratio * 82}%`;
+  if (previewVideo.duration) previewVideo.currentTime = previewVideo.duration * ratio;
+});
+
+document.querySelector('#ratioButton').addEventListener('click', () => {
+  const ratios = [
+    ['16:9', '16 / 9'],
+    ['9:16', '9 / 16'],
+    ['1:1', '1 / 1'],
+    ['4:5', '4 / 5'],
+  ];
+  const current = document.querySelector('#ratioButton').textContent.trim().replace('⌄', '').trim();
+  const next = ratios[(ratios.findIndex(r => r[0] === current) + 1) % ratios.length];
+  document.querySelector('#ratioButton').innerHTML = `${next[0]} <span>⌄</span>`;
+  document.querySelector('#previewWrap').style.aspectRatio = next[1];
+  document.querySelector('#previewWrap').style.width = next[0] === '16:9' ? 'min(72%, 760px)' : 'min(46%, 420px)';
+  showToast(`${next[0]} canvas`);
 });
 
 function showToast(message) {
